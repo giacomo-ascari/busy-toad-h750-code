@@ -21,6 +21,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include <string.h>
 
 /* USER CODE END Includes */
 
@@ -31,6 +32,25 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
+#define HP_BUFFER_SIZE 512
+#define HP_BLOCK_SIZE (HP_BUFFER_SIZE / 2)
+#define HP_SR_F 48950.0f
+#define HP_SR_I 48950
+
+#define CODEC_BUFFER_SIZE 512
+#define CODEC_BLOCK_SIZE (CODEC_BUFFER_SIZE / 2)
+#define CODEC_SR_F 48950.0f
+#define CODEC_SR_I 48950
+
+#define FLOAT_TO_INT16 (32768.0f)
+#define INT16_TO_FLOAT (1.0f / 32768.0f)
+#define FLOAT_TO_INT24 (8388608.0f)
+#define FLOAT_TO_INT32 (2147483648.0f)
+#define INT32_TO_FLOAT (1.0f / 2147483648.0f)
+
+#define PI 3.14159265f
+#define STARTUP_RAMP_MS 100U
+#define STARTUP_RAMP_SAMPLES ((uint32_t)(HP_SR_F * STARTUP_RAMP_MS / 1000.0f))
 
 /* USER CODE END PD */
 
@@ -63,6 +83,34 @@ DMA_HandleTypeDef hdma_usart3_tx;
 PCD_HandleTypeDef hpcd_USB_OTG_FS;
 
 /* USER CODE BEGIN PV */
+CS4272_HandleTypeDef hcs4272;
+
+/* DMA1 cannot access DTCMRAM, so this buffer must live in AXI SRAM (see .dma_buffer in the linker script) */
+
+/* TO PUT ON LINE ~233. DMA-accessible buffers: DTCMRAM is not reachable by DMA1/DMA2 on STM32H7, so place these in AXI SRAM instead */
+/*.dma_buffer (NOLOAD) :
+{
+  . = ALIGN(4);
+  *(.dma_buffer)
+  *(.dma_buffer*)
+  . = ALIGN(4);
+} >RAM*/
+
+__attribute__((section(".dma_buffer"))) int32_t hpDacData[HP_BUFFER_SIZE];
+static volatile int32_t* hpOutBuf = &hpDacData[0];
+static volatile uint8_t hpDataReady = 0;
+
+__attribute__((section(".dma_buffer"))) int32_t codecDacData[CODEC_BUFFER_SIZE];
+static volatile int32_t* codecOutBuf = &codecDacData[0];
+static volatile int8_t codecOutDataReady = 0;
+
+__attribute__((section(".dma_buffer"))) int32_t codecAdcData[CODEC_BUFFER_SIZE];
+static volatile int32_t* codecInBuf = &codecAdcData[0];
+static volatile uint8_t codecInDataReady = 0;
+
+__attribute__((section(".dma_buffer"))) uint16_t expData[8] = {1, 2, 3, 4, 5, 6, 7, 8 };
+
+
 
 /* USER CODE END PV */
 
@@ -82,11 +130,97 @@ static void MX_USART3_UART_Init(void);
 static void MX_ADC3_Init(void);
 static void MX_TIM2_Init(void);
 /* USER CODE BEGIN PFP */
+// https://youtu.be/zlGSxZGwj-E?t=823
 
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+void HAL_I2S_TxCpltCallback(I2S_HandleTypeDef *hi2s) {
+  if (hi2s == &hi2s2) {
+    hpOutBuf = &hpDacData[HP_BLOCK_SIZE];
+    hpDataReady = 1;
+  }
+}
+
+void HAL_I2S_TxHalfCpltCallback(I2S_HandleTypeDef *hi2s) {
+  if (hi2s == &hi2s2) {
+    hpOutBuf = &hpDacData[0];
+    hpDataReady = 1;
+  }
+}
+
+void HAL_I2SEx_TxRxCpltCallback(I2S_HandleTypeDef *hi2s) {
+  if (hi2s == &hi2s1) {
+    codecInBuf = &codecAdcData[CODEC_BLOCK_SIZE];
+    codecInDataReady = 1;
+    codecOutBuf = &codecDacData[CODEC_BLOCK_SIZE];
+    codecOutDataReady = 1;
+  }
+}
+
+void HAL_I2SEx_TxRxHalfCpltCallback(I2S_HandleTypeDef *hi2s) {
+  if (hi2s == &hi2s1) {
+    codecInBuf = &codecAdcData[0];
+    codecInDataReady = 1;
+    codecOutBuf = &codecDacData[0];
+    codecOutDataReady = 1;
+  }
+}
+
+void HAL_I2S_ErrorCallback(I2S_HandleTypeDef *hi2s) {
+  if (hi2s->ErrorCode != HAL_I2S_ERROR_NONE) {
+    Error_Handler();
+  }
+}
+
+void HAL_I2SEx_ErrorCallback(I2S_HandleTypeDef *hi2s) {
+  if (hi2s->ErrorCode != HAL_I2S_ERROR_NONE) {
+    Error_Handler();
+  }
+}
+
+void processHpData() {
+  static uint32_t sample = 0;
+  static float gain, sine, leftOut, rightOut, ramp;
+  for (uint32_t i = 0; i < HP_BLOCK_SIZE; i += 2) {
+    ramp = sample < STARTUP_RAMP_SAMPLES
+      ? (float)sample / (float)STARTUP_RAMP_SAMPLES
+      : 1.0f;
+    gain = 0.02f;
+    sine = sinf(2.f * PI * 440.f * (float)sample / HP_SR_F) * gain;
+    leftOut = sine * ramp;
+    rightOut = sine * ramp;
+    hpOutBuf[i] = (int32_t)(FLOAT_TO_INT32 * leftOut);
+    hpOutBuf[i+1] = (int32_t)(FLOAT_TO_INT32 * rightOut);
+    sample++;
+  }
+  sample %= HP_SR_I;
+}
+
+static volatile uint32_t codecBusy = 0;
+
+void processCodecData() {
+  uint32_t codecStart = HAL_GetTick();
+  static uint32_t sample = 0;
+  static float gain, sine, leftOut, rightOut, ramp;
+  for (uint32_t i = 0; i < CODEC_BLOCK_SIZE; i += 2) {
+    ramp = sample < STARTUP_RAMP_SAMPLES
+      ? (float)sample / (float)STARTUP_RAMP_SAMPLES
+      : 1.0f;
+    gain = 0.9f;
+    sine = sinf(2.f * PI * 440.f * (float)sample / CODEC_SR_F) * gain;
+    leftOut = sine * ramp;
+    rightOut = sine * ramp;
+    //codecOutBuf[i] = (int32_t)(FLOAT_TO_INT24 * leftOut); // this doesnt
+    //codecOutBuf[i+1] = (int32_t)(FLOAT_TO_INT24 * rightOut); // this channel works
+    codecOutBuf[i] = codecInBuf[i];
+    codecOutBuf[i+1] = codecInBuf[i+1];
+    sample++;
+  }
+  sample %= CODEC_SR_I;
+  codecBusy = HAL_GetTick() - codecStart;
+}
 
 /* USER CODE END 0 */
 
@@ -120,7 +254,9 @@ int main(void)
   PeriphCommonClock_Config();
 
   /* USER CODE BEGIN SysInit */
-
+  if (HAL_GPIO_ReadPin(SD_DET_GPIO_Port, SD_DET_Pin) == GPIO_PIN_RESET) {
+    Error_Handler();
+  }
   /* USER CODE END SysInit */
 
   /* Initialize all configured peripherals */
@@ -136,6 +272,36 @@ int main(void)
   MX_ADC3_Init();
   MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
+  HAL_SD_CardInfoTypeDef CardInfo;
+  if (HAL_SD_GetCardInfo(&hsd1, &CardInfo) != HAL_OK) {
+    Error_Handler();
+  }
+
+  memset(hpDacData, 0, sizeof(hpDacData));
+  memset(codecDacData, 0, sizeof(codecDacData));
+  memset(codecAdcData, 0, sizeof(codecAdcData));
+  if (HAL_I2S_Transmit_DMA(&hi2s2, (uint16_t*)hpDacData, HP_BUFFER_SIZE) != HAL_OK) {
+    Error_Handler();
+  }
+  if (HAL_I2SEx_TransmitReceive_DMA(&hi2s1, (const uint16_t *)codecDacData, (uint16_t *)codecAdcData, CODEC_BUFFER_SIZE) != HAL_OK) {
+    Error_Handler();
+  }
+
+  HAL_StatusTypeDef codecStatus = CS4272_Init(&hcs4272, &hi2c2, &hi2s1, CODEC_RESET_GPIO_Port, CODEC_RESET_Pin);
+  if (codecStatus != HAL_OK) {
+    Error_Handler();
+  }
+
+  if (HAL_ADC_Start_DMA(&hadc1, (uint32_t*)expData, 4) != HAL_OK) {
+    Error_Handler();
+  }
+  if (HAL_TIM_Base_Start(&htim2) != HAL_OK) {
+    Error_Handler();
+  }
+
+  HAL_Delay(1000); // Give some time for the codec PLL to stabilize after init
+
+  uint32_t tick = 0;
 
   /* USER CODE END 2 */
 
@@ -146,6 +312,37 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+    tick = HAL_GetTick();
+    if (tick % 1000 < 750) {
+      HAL_GPIO_WritePin(GPIOE, LED_RD_Pin, GPIO_PIN_SET);
+    } else {
+      HAL_GPIO_WritePin(GPIOE, LED_RD_Pin , GPIO_PIN_RESET);
+    }
+
+    if (hpDataReady) {
+      processHpData();
+      hpDataReady = 0;
+    }
+
+    if (codecInDataReady) {
+      processCodecData();
+      codecInDataReady = 0;
+    }
+
+    /*
+      HAL_SD_WriteBlocks(&hsd1, pData, BlockAdd, NumberOfBlocks, Timeout);
+    
+
+    pData[0]++; // Example modification to the data buffer
+
+    
+      HAL_SD_ReadBlocks(&hsd1, pData, BlockAdd, NumberOfBlocks, Timeout);
+    */
+
+
+    //HAL_GPIO_TogglePin(GPIOB, LED_RD_Pin | LED_A_Pin | LED_B_Pin);
+    //HAL_GPIO_TogglePin(GPIOD, LED_C_Pin | LED_D_Pin);
+    //HAL_Delay(500);
   }
   /* USER CODE END 3 */
 }
@@ -461,7 +658,7 @@ static void MX_I2S1_Init(void)
   hi2s1.Instance = SPI1;
   hi2s1.Init.Mode = I2S_MODE_MASTER_FULLDUPLEX;
   hi2s1.Init.Standard = I2S_STANDARD_PHILIPS;
-  hi2s1.Init.DataFormat = I2S_DATAFORMAT_32B;
+  hi2s1.Init.DataFormat = I2S_DATAFORMAT_24B;
   hi2s1.Init.MCLKOutput = I2S_MCLKOUTPUT_ENABLE;
   hi2s1.Init.AudioFreq = I2S_AUDIOFREQ_48K;
   hi2s1.Init.CPOL = I2S_CPOL_LOW;
@@ -745,12 +942,6 @@ static void MX_GPIO_Init(void)
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(LED_RD_GPIO_Port, LED_RD_Pin, GPIO_PIN_RESET);
 
-  /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(GPIOD, AUX_OUTPUT_Pin|LED_D_Pin|LED_C_Pin, GPIO_PIN_RESET);
-
-  /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(GPIOB, LED_B_Pin|LED_A_Pin|LED_RD_AAA_Pin, GPIO_PIN_RESET);
-
   /*Configure GPIO pins : X_Pin XE3_Pin XE4_Pin XE5_Pin
                            XE6_Pin XE7_Pin XE8_Pin XE9_Pin
                            XE10_Pin XE11_Pin XE12_Pin XE13_Pin
@@ -763,10 +954,10 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Pull = GPIO_PULLDOWN;
   HAL_GPIO_Init(GPIOE, &GPIO_InitStruct);
 
-  /*Configure GPIO pins : XC13_Pin XC14_Pin XC15_Pin XC0_Pin
-                           XC1_Pin XC2_Pin XC6_Pin XC7_Pin */
-  GPIO_InitStruct.Pin = XC13_Pin|XC14_Pin|XC15_Pin|XC0_Pin
-                          |XC1_Pin|XC2_Pin|XC6_Pin|XC7_Pin;
+  /*Configure GPIO pins : XC13_Pin XC14_Pin XC15_Pin XC6_Pin
+                           XC7_Pin */
+  GPIO_InitStruct.Pin = XC13_Pin|XC14_Pin|XC15_Pin|XC6_Pin
+                          |XC7_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
   GPIO_InitStruct.Pull = GPIO_PULLDOWN;
   HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
@@ -784,10 +975,12 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(CODEC_RESET_GPIO_Port, &GPIO_InitStruct);
 
-  /*Configure GPIO pins : XB0_Pin XB1_Pin XB2_Pin XB8_Pin
-                           XB9_Pin */
-  GPIO_InitStruct.Pin = XB0_Pin|XB1_Pin|XB2_Pin|XB8_Pin
-                          |XB9_Pin;
+  /*Configure GPIO pins : XB0_Pin XB1_Pin XB2_Pin PB3
+                           PB4 PB5 PB6 PB7
+                           XB8_Pin XB9_Pin */
+  GPIO_InitStruct.Pin = XB0_Pin|XB1_Pin|XB2_Pin|GPIO_PIN_3
+                          |GPIO_PIN_4|GPIO_PIN_5|GPIO_PIN_6|GPIO_PIN_7
+                          |XB8_Pin|XB9_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
   GPIO_InitStruct.Pull = GPIO_PULLDOWN;
   HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
@@ -799,23 +992,12 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(LED_RD_GPIO_Port, &GPIO_InitStruct);
 
-  /*Configure GPIO pins : AUX_OUTPUT_Pin LED_D_Pin LED_C_Pin */
-  GPIO_InitStruct.Pin = AUX_OUTPUT_Pin|LED_D_Pin|LED_C_Pin;
-  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
-  GPIO_InitStruct.Pull = GPIO_NOPULL;
-  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
-  HAL_GPIO_Init(GPIOD, &GPIO_InitStruct);
-
-  /*Configure GPIO pins : AUX_INPUT_Pin SD_DET_Pin BTN_D_Pin BTN_C_Pin */
-  GPIO_InitStruct.Pin = AUX_INPUT_Pin|SD_DET_Pin|BTN_D_Pin|BTN_C_Pin;
-  GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
-  GPIO_InitStruct.Pull = GPIO_NOPULL;
-  HAL_GPIO_Init(GPIOD, &GPIO_InitStruct);
-
-  /*Configure GPIO pins : XD12_Pin XD13_Pin XD14_Pin XD15_Pin
-                           XD0_Pin XD3_Pin */
-  GPIO_InitStruct.Pin = XD12_Pin|XD13_Pin|XD14_Pin|XD15_Pin
-                          |XD0_Pin|XD3_Pin;
+  /*Configure GPIO pins : PD10 PD11 PD12 PD13
+                           PD14 PD15 XD0_Pin PD3
+                           PD4 PD5 PD6 PD7 */
+  GPIO_InitStruct.Pin = GPIO_PIN_10|GPIO_PIN_11|GPIO_PIN_12|GPIO_PIN_13
+                          |GPIO_PIN_14|GPIO_PIN_15|XD0_Pin|GPIO_PIN_3
+                          |GPIO_PIN_4|GPIO_PIN_5|GPIO_PIN_6|GPIO_PIN_7;
   GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
   GPIO_InitStruct.Pull = GPIO_PULLDOWN;
   HAL_GPIO_Init(GPIOD, &GPIO_InitStruct);
@@ -826,18 +1008,11 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Pull = GPIO_PULLDOWN;
   HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
-  /*Configure GPIO pins : BTN_B_Pin BTN_A_Pin */
-  GPIO_InitStruct.Pin = BTN_B_Pin|BTN_A_Pin;
+  /*Configure GPIO pin : SD_DET_Pin */
+  GPIO_InitStruct.Pin = SD_DET_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
-  HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
-
-  /*Configure GPIO pins : LED_B_Pin LED_A_Pin LED_RD_AAA_Pin */
-  GPIO_InitStruct.Pin = LED_B_Pin|LED_A_Pin|LED_RD_AAA_Pin;
-  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
-  GPIO_InitStruct.Pull = GPIO_NOPULL;
-  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
-  HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
+  HAL_GPIO_Init(SD_DET_GPIO_Port, &GPIO_InitStruct);
 
   /* USER CODE BEGIN MX_GPIO_Init_2 */
 
@@ -886,6 +1061,7 @@ void Error_Handler(void)
   /* USER CODE BEGIN Error_Handler_Debug */
   /* User can add his own implementation to report the HAL error return state */
   __disable_irq();
+  HAL_GPIO_WritePin(LED_RD_GPIO_Port, LED_RD_Pin, GPIO_PIN_RESET);
   while (1)
   {
   }

@@ -31,6 +31,7 @@ extern "C" {
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "cs4272.h"
 
 /* USER CODE END Includes */
 
@@ -77,22 +78,22 @@ void Error_Handler(void);
 #define XH0_GPIO_Port GPIOH
 #define XH1_Pin GPIO_PIN_1
 #define XH1_GPIO_Port GPIOH
-#define XC0_Pin GPIO_PIN_0
-#define XC0_GPIO_Port GPIOC
-#define XC1_Pin GPIO_PIN_1
-#define XC1_GPIO_Port GPIOC
-#define XC2_Pin GPIO_PIN_2
-#define XC2_GPIO_Port GPIOC
-#define POT_0_Pin GPIO_PIN_3
-#define POT_0_GPIO_Port GPIOC
 #define EXP_0_Pin GPIO_PIN_0
-#define EXP_0_GPIO_Port GPIOA
+#define EXP_0_GPIO_Port GPIOC
 #define EXP_1_Pin GPIO_PIN_1
-#define EXP_1_GPIO_Port GPIOA
+#define EXP_1_GPIO_Port GPIOC
 #define EXP_2_Pin GPIO_PIN_2
-#define EXP_2_GPIO_Port GPIOA
+#define EXP_2_GPIO_Port GPIOC
 #define EXP_3_Pin GPIO_PIN_3
-#define EXP_3_GPIO_Port GPIOA
+#define EXP_3_GPIO_Port GPIOC
+#define EXP_4_Pin GPIO_PIN_0
+#define EXP_4_GPIO_Port GPIOA
+#define EXP_5_Pin GPIO_PIN_1
+#define EXP_5_GPIO_Port GPIOA
+#define EXP_6_Pin GPIO_PIN_2
+#define EXP_6_GPIO_Port GPIOA
+#define EXP_7_Pin GPIO_PIN_3
+#define EXP_7_GPIO_Port GPIOA
 #define CODEC_I2S_WS_Pin GPIO_PIN_4
 #define CODEC_I2S_WS_GPIO_Port GPIOA
 #define CODEC_I2S_CK_Pin GPIO_PIN_5
@@ -145,18 +146,6 @@ void Error_Handler(void);
 #define USART_TX_GPIO_Port GPIOD
 #define USART_RX_Pin GPIO_PIN_9
 #define USART_RX_GPIO_Port GPIOD
-#define AUX_OUTPUT_Pin GPIO_PIN_10
-#define AUX_OUTPUT_GPIO_Port GPIOD
-#define AUX_INPUT_Pin GPIO_PIN_11
-#define AUX_INPUT_GPIO_Port GPIOD
-#define XD12_Pin GPIO_PIN_12
-#define XD12_GPIO_Port GPIOD
-#define XD13_Pin GPIO_PIN_13
-#define XD13_GPIO_Port GPIOD
-#define XD14_Pin GPIO_PIN_14
-#define XD14_GPIO_Port GPIOD
-#define XD15_Pin GPIO_PIN_15
-#define XD15_GPIO_Port GPIOD
 #define XC6_Pin GPIO_PIN_6
 #define XC6_GPIO_Port GPIOC
 #define XC7_Pin GPIO_PIN_7
@@ -183,26 +172,6 @@ void Error_Handler(void);
 #define SD_DET_GPIO_Port GPIOD
 #define SD_CMD_Pin GPIO_PIN_2
 #define SD_CMD_GPIO_Port GPIOD
-#define XD3_Pin GPIO_PIN_3
-#define XD3_GPIO_Port GPIOD
-#define BTN_D_Pin GPIO_PIN_4
-#define BTN_D_GPIO_Port GPIOD
-#define LED_D_Pin GPIO_PIN_5
-#define LED_D_GPIO_Port GPIOD
-#define BTN_C_Pin GPIO_PIN_6
-#define BTN_C_GPIO_Port GPIOD
-#define LED_C_Pin GPIO_PIN_7
-#define LED_C_GPIO_Port GPIOD
-#define BTN_B_Pin GPIO_PIN_3
-#define BTN_B_GPIO_Port GPIOB
-#define LED_B_Pin GPIO_PIN_4
-#define LED_B_GPIO_Port GPIOB
-#define BTN_A_Pin GPIO_PIN_5
-#define BTN_A_GPIO_Port GPIOB
-#define LED_A_Pin GPIO_PIN_6
-#define LED_A_GPIO_Port GPIOB
-#define LED_RD_AAA_Pin GPIO_PIN_7
-#define LED_RD_AAA_GPIO_Port GPIOB
 #define XB8_Pin GPIO_PIN_8
 #define XB8_GPIO_Port GPIOB
 #define XB9_Pin GPIO_PIN_9
