@@ -46,12 +46,17 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     ${CMAKE_SOURCE_DIR}/Drivers/CS4272/Src/cs4272.c
+    ${CMAKE_SOURCE_DIR}/App/Src/events.c
+    ${CMAKE_SOURCE_DIR}/App/Src/pipeline.c
+    ${CMAKE_SOURCE_DIR}/App/Src/sink.c
+    ${CMAKE_SOURCE_DIR}/App/Src/source.c
 )
 
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined include paths
     ${CMAKE_SOURCE_DIR}/Drivers/CS4272/Inc
+    ${CMAKE_SOURCE_DIR}/App/Inc
 )
 
 # Add project symbols (macros)
