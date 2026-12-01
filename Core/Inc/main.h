@@ -32,6 +32,8 @@ extern "C" {
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "cs4272.h"
+#include "pipeline.h"
+#include "events.h"
 
 /* USER CODE END Includes */
 
