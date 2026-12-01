@@ -4,7 +4,7 @@
 
 typedef struct {
     float gain;
-    float buf[PIPELINE_BLOCK_SIZE];
+    float buf[PIPELINE_CHANNEL_BLOCK_SIZE];
 } sink_t;
 
 void sink_init(sink_t*);

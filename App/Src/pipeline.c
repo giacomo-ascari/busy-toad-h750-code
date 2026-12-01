@@ -42,7 +42,7 @@ void pipeline_process(pipeline_t* pipeline) {
 
 #if PIPELINE_TEST_TONE
     static uint32_t testSample = 0;
-    for (uint32_t i = 0; i < PIPELINE_BLOCK_SIZE; i++) {
+    for (uint32_t i = 0; i < PIPELINE_CHANNEL_BLOCK_SIZE; i++) {
         float s = 0.5f * sinf(2.f * PI * 1000.f * (float)testSample / PIPELINE_SR_F);
         pipeline->lineinleft.buf[i] = s;
         pipeline->lineinright.buf[i] = s;
@@ -51,9 +51,9 @@ void pipeline_process(pipeline_t* pipeline) {
     testSample %= PIPELINE_SR_I;
 #endif
 
-    for (uint32_t i = 0; i < PIPELINE_BLOCK_SIZE; i++) {
-        pipeline->lineoutleft.buf[i] = pipeline->lineinleft.buf[i];
-        pipeline->lineoutright.buf[i] = pipeline->lineinright.buf[i];
+    for (uint32_t i = 0; i < PIPELINE_CHANNEL_BLOCK_SIZE; i++) {
+        pipeline->lineoutleft.buf[i] = pipeline->lineinleft.buf[i] * 0.5f;
+        pipeline->lineoutright.buf[i] = pipeline->lineinright.buf[i] * 0.5f;
         pipeline->hpoutleft.buf[i] = pipeline->lineinleft.buf[i] * 0.5f;
         pipeline->hpoutright.buf[i] = pipeline->lineinright.buf[i] * 0.5f;
 

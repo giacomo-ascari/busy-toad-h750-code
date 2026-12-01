@@ -1,9 +1,9 @@
-set(CMAKE_HOST_SYSTEM "Linux-7.0.0-43-generic")
+set(CMAKE_HOST_SYSTEM "Linux-7.0.0-44-generic")
 set(CMAKE_HOST_SYSTEM_NAME "Linux")
-set(CMAKE_HOST_SYSTEM_VERSION "7.0.0-43-generic")
+set(CMAKE_HOST_SYSTEM_VERSION "7.0.0-44-generic")
 set(CMAKE_HOST_SYSTEM_PROCESSOR "x86_64")
 
-include("/home/asky/Desktop/busy-toad-h750-code/cmake/gcc-arm-none-eabi.cmake")
+include("/home/giac/Desktop/busy-toad-h750-code/cmake/gcc-arm-none-eabi.cmake")
 
 set(CMAKE_SYSTEM "Generic")
 set(CMAKE_SYSTEM_NAME "Generic")
