@@ -1,8 +1,0 @@
-{
-	"InstallScripts" : 
-	[
-		"/home/giac/Desktop/busy-toad-h750-code/build/Debug/cmake_install.cmake",
-		"/home/giac/Desktop/busy-toad-h750-code/build/Debug/cmake/stm32cubemx/cmake_install.cmake"
-	],
-	"Parallel" : false
-}
