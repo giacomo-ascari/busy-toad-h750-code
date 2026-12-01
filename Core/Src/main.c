@@ -32,25 +32,6 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define HP_BUFFER_SIZE 512
-#define HP_BLOCK_SIZE (HP_BUFFER_SIZE / 2)
-#define HP_SR_F 48950.0f
-#define HP_SR_I 48950
-
-#define CODEC_BUFFER_SIZE 512
-#define CODEC_BLOCK_SIZE (CODEC_BUFFER_SIZE / 2)
-#define CODEC_SR_F 48950.0f
-#define CODEC_SR_I 48950
-
-#define FLOAT_TO_INT16 (32768.0f)
-#define INT16_TO_FLOAT (1.0f / 32768.0f)
-#define FLOAT_TO_INT24 (8388608.0f)
-#define FLOAT_TO_INT32 (2147483648.0f)
-#define INT32_TO_FLOAT (1.0f / 2147483648.0f)
-
-#define PI 3.14159265f
-#define STARTUP_RAMP_MS 100U
-#define STARTUP_RAMP_SAMPLES ((uint32_t)(HP_SR_F * STARTUP_RAMP_MS / 1000.0f))
 
 /* USER CODE END PD */
 
@@ -84,6 +65,7 @@ PCD_HandleTypeDef hpcd_USB_OTG_FS;
 
 /* USER CODE BEGIN PV */
 CS4272_HandleTypeDef hcs4272;
+pipeline_t pipeline;
 
 /* DMA1 cannot access DTCMRAM, so this buffer must live in AXI SRAM (see .dma_buffer in the linker script) */
 
@@ -96,15 +78,15 @@ CS4272_HandleTypeDef hcs4272;
   . = ALIGN(4);
 } >RAM*/
 
-__attribute__((section(".dma_buffer"))) int32_t hpDacData[HP_BUFFER_SIZE];
+__attribute__((section(".dma_buffer"))) int32_t hpDacData[PIPELINE_BUFFER_SIZE];
 static volatile int32_t* hpOutBuf = &hpDacData[0];
 static volatile uint8_t hpDataReady = 0;
 
-__attribute__((section(".dma_buffer"))) int32_t codecDacData[CODEC_BUFFER_SIZE];
+__attribute__((section(".dma_buffer"))) int32_t codecDacData[PIPELINE_BUFFER_SIZE];
 static volatile int32_t* codecOutBuf = &codecDacData[0];
 static volatile int8_t codecOutDataReady = 0;
 
-__attribute__((section(".dma_buffer"))) int32_t codecAdcData[CODEC_BUFFER_SIZE];
+__attribute__((section(".dma_buffer"))) int32_t codecAdcData[PIPELINE_BUFFER_SIZE];
 static volatile int32_t* codecInBuf = &codecAdcData[0];
 static volatile uint8_t codecInDataReady = 0;
 
@@ -138,13 +120,17 @@ static void MX_TIM2_Init(void);
 /* USER CODE BEGIN 0 */
 void HAL_I2S_TxCpltCallback(I2S_HandleTypeDef *hi2s) {
   if (hi2s == &hi2s2) {
-    hpOutBuf = &hpDacData[HP_BLOCK_SIZE];
+    log_event(DMA_HP_FULL, HAL_GetTick());
+    raw_sink_set(&pipeline.hpout, &hpDacData[PIPELINE_BLOCK_SIZE]);
+    hpOutBuf = &hpDacData[PIPELINE_BLOCK_SIZE];
     hpDataReady = 1;
   }
 }
 
 void HAL_I2S_TxHalfCpltCallback(I2S_HandleTypeDef *hi2s) {
   if (hi2s == &hi2s2) {
+    log_event(DMA_HP_HALF, HAL_GetTick());
+    raw_sink_set(&pipeline.hpout, &hpDacData[0]);
     hpOutBuf = &hpDacData[0];
     hpDataReady = 1;
   }
@@ -152,17 +138,23 @@ void HAL_I2S_TxHalfCpltCallback(I2S_HandleTypeDef *hi2s) {
 
 void HAL_I2SEx_TxRxCpltCallback(I2S_HandleTypeDef *hi2s) {
   if (hi2s == &hi2s1) {
-    codecInBuf = &codecAdcData[CODEC_BLOCK_SIZE];
+    log_event(DMA_COD_FULL, HAL_GetTick());
+    raw_source_set(&pipeline.linein, &codecAdcData[PIPELINE_BLOCK_SIZE]);
+    codecInBuf = &codecAdcData[PIPELINE_BLOCK_SIZE];
     codecInDataReady = 1;
-    codecOutBuf = &codecDacData[CODEC_BLOCK_SIZE];
+    raw_sink_set(&pipeline.lineout, &codecDacData[PIPELINE_BLOCK_SIZE]);
+    codecOutBuf = &codecDacData[PIPELINE_BLOCK_SIZE];
     codecOutDataReady = 1;
   }
 }
 
 void HAL_I2SEx_TxRxHalfCpltCallback(I2S_HandleTypeDef *hi2s) {
   if (hi2s == &hi2s1) {
+    log_event(DMA_COD_HALF, HAL_GetTick());
+    raw_source_set(&pipeline.linein, &codecAdcData[0]);
     codecInBuf = &codecAdcData[0];
     codecInDataReady = 1;
+    raw_sink_set(&pipeline.lineout, &codecDacData[0]);
     codecOutBuf = &codecDacData[0];
     codecOutDataReady = 1;
   }
@@ -183,19 +175,19 @@ void HAL_I2SEx_ErrorCallback(I2S_HandleTypeDef *hi2s) {
 void processHpData() {
   static uint32_t sample = 0;
   static float gain, sine, leftOut, rightOut, ramp;
-  for (uint32_t i = 0; i < HP_BLOCK_SIZE; i += 2) {
+  for (uint32_t i = 0; i < PIPELINE_BLOCK_SIZE; i += 2) {
     ramp = sample < STARTUP_RAMP_SAMPLES
       ? (float)sample / (float)STARTUP_RAMP_SAMPLES
       : 1.0f;
     gain = 0.02f;
-    sine = sinf(2.f * PI * 440.f * (float)sample / HP_SR_F) * gain;
+    sine = sinf(2.f * PI * 440.f * (float)sample / PIPELINE_SR_F) * gain;
     leftOut = sine * ramp;
     rightOut = sine * ramp;
     hpOutBuf[i] = (int32_t)(FLOAT_TO_INT32 * leftOut);
     hpOutBuf[i+1] = (int32_t)(FLOAT_TO_INT32 * rightOut);
     sample++;
   }
-  sample %= HP_SR_I;
+  sample %= PIPELINE_SR_I;
 }
 
 static volatile uint32_t codecBusy = 0;
@@ -204,21 +196,35 @@ void processCodecData() {
   uint32_t codecStart = HAL_GetTick();
   static uint32_t sample = 0;
   static float gain, sine, leftOut, rightOut, ramp;
-  for (uint32_t i = 0; i < CODEC_BLOCK_SIZE; i += 2) {
+  static int32_t left, right;
+  for (uint32_t i = 0; i < PIPELINE_BLOCK_SIZE; i += 2) {
     ramp = sample < STARTUP_RAMP_SAMPLES
       ? (float)sample / (float)STARTUP_RAMP_SAMPLES
       : 1.0f;
     gain = 0.9f;
-    sine = sinf(2.f * PI * 440.f * (float)sample / CODEC_SR_F) * gain;
+    sine = sinf(2.f * PI * 440.f * (float)sample / PIPELINE_SR_F) * gain;
     leftOut = sine * ramp;
     rightOut = sine * ramp;
-    //codecOutBuf[i] = (int32_t)(FLOAT_TO_INT24 * leftOut); // this doesnt
-    //codecOutBuf[i+1] = (int32_t)(FLOAT_TO_INT24 * rightOut); // this channel works
+    codecOutBuf[i] = (int32_t)(FLOAT_TO_INT24 * leftOut);
+    codecOutBuf[i+1] = (int32_t)(FLOAT_TO_INT24 * rightOut);
+
+    left = codecInBuf[i];
+    right = codecInBuf[i+1];
+
     codecOutBuf[i] = codecInBuf[i];
     codecOutBuf[i+1] = codecInBuf[i+1];
+
+    //if (sample / 24 % 2) {
+    //  codecOutBuf[i] = 0xEFFF00FF;
+    //  codecOutBuf[i+1] = 0xEFFF00FF;
+    //} else {
+    //  codecOutBuf[i] = 0x00;
+    //  codecOutBuf[i+1] = 0x00;
+    //}
+
     sample++;
   }
-  sample %= CODEC_SR_I;
+  sample %= PIPELINE_SR_I;
   codecBusy = HAL_GetTick() - codecStart;
 }
 
@@ -280,10 +286,13 @@ int main(void)
   memset(hpDacData, 0, sizeof(hpDacData));
   memset(codecDacData, 0, sizeof(codecDacData));
   memset(codecAdcData, 0, sizeof(codecAdcData));
-  if (HAL_I2S_Transmit_DMA(&hi2s2, (uint16_t*)hpDacData, HP_BUFFER_SIZE) != HAL_OK) {
+
+  pipeline_init(&pipeline, INT24, INT24, INT32);
+
+  if (HAL_I2S_Transmit_DMA(&hi2s2, (uint16_t*)hpDacData, PIPELINE_BUFFER_SIZE) != HAL_OK) {
     Error_Handler();
   }
-  if (HAL_I2SEx_TransmitReceive_DMA(&hi2s1, (const uint16_t *)codecDacData, (uint16_t *)codecAdcData, CODEC_BUFFER_SIZE) != HAL_OK) {
+  if (HAL_I2SEx_TransmitReceive_DMA(&hi2s1, (const uint16_t *)codecDacData, (uint16_t *)codecAdcData, PIPELINE_BUFFER_SIZE) != HAL_OK) {
     Error_Handler();
   }
 
@@ -301,7 +310,7 @@ int main(void)
 
   HAL_Delay(1000); // Give some time for the codec PLL to stabilize after init
 
-  uint32_t tick = 0;
+  events_start_logging();
 
   /* USER CODE END 2 */
 
@@ -312,37 +321,30 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    tick = HAL_GetTick();
-    if (tick % 1000 < 750) {
+    if (HAL_GetTick() % 1000 < 750) {
       HAL_GPIO_WritePin(GPIOE, LED_RD_Pin, GPIO_PIN_SET);
     } else {
       HAL_GPIO_WritePin(GPIOE, LED_RD_Pin , GPIO_PIN_RESET);
     }
 
-    if (hpDataReady) {
-      processHpData();
-      hpDataReady = 0;
-    }
+    pipeline_process(&pipeline);
 
-    if (codecInDataReady) {
-      processCodecData();
-      codecInDataReady = 0;
-    }
+    //if (hpDataReady) {
+    //  processHpData();
+    //  hpDataReady = 0;
+    //}
+
+    //if (codecInDataReady) {
+    //  processCodecData();
+    //  codecInDataReady = 0;
+    //}
 
     /*
-      HAL_SD_WriteBlocks(&hsd1, pData, BlockAdd, NumberOfBlocks, Timeout);
-    
-
+    HAL_SD_WriteBlocks(&hsd1, pData, BlockAdd, NumberOfBlocks, Timeout);
     pData[0]++; // Example modification to the data buffer
-
-    
-      HAL_SD_ReadBlocks(&hsd1, pData, BlockAdd, NumberOfBlocks, Timeout);
+    HAL_SD_ReadBlocks(&hsd1, pData, BlockAdd, NumberOfBlocks, Timeout);
     */
 
-
-    //HAL_GPIO_TogglePin(GPIOB, LED_RD_Pin | LED_A_Pin | LED_B_Pin);
-    //HAL_GPIO_TogglePin(GPIOD, LED_C_Pin | LED_D_Pin);
-    //HAL_Delay(500);
   }
   /* USER CODE END 3 */
 }
