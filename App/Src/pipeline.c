@@ -1,18 +1,13 @@
 #include "pipeline.h"
-
-#include "events.h"
+#include "fx.h"
+#include "pipeline_defs.h"
 
 #include <stdint.h>
 #include <string.h>
 #include <math.h>
 
-/* Diagnostic: set to 1 to replace the line-in signal with a generated 1 kHz
- * sine so the DAC/TX path can be checked independently of the ADC/RX path. */
-#define PIPELINE_TEST_TONE 1
 
 void pipeline_init(pipeline_t* pipeline, format_t linein_fmt, format_t lineout_fmt, format_t hpout_fmt) {
-
-    log_event(PIP_INIT, HAL_GetTick());
 
     source_init(&pipeline->lineinleft);
     source_init(&pipeline->lineinright);
@@ -26,42 +21,60 @@ void pipeline_init(pipeline_t* pipeline, format_t linein_fmt, format_t lineout_f
     sink_init(&pipeline->hpoutright);
     raw_sink_init(&pipeline->hpout, hpout_fmt, &pipeline->hpoutleft, &pipeline->hpoutright);
 
+    fx_init(&pipeline->fxs[0], FX_GAIN);
+    //param_set(&pipeline->fxs[0].params[0], 2.f);
+    fx_init(&pipeline->fxs[1], FX_NOOP);
+    fx_init(&pipeline->fxs[2], FX_LOWPASS);
+    pipeline->fx_count = 2;
+
     return;
 }
-
-static volatile uint32_t block_count = 0;
-
 
 void pipeline_process(pipeline_t* pipeline) {
 
     if (!pipeline->linein.ready) return;
 
-    log_event(PIP_PROCESS, HAL_GetTick());
-
     raw_source_process(&pipeline->linein);
 
-#if PIPELINE_TEST_TONE
-    static uint32_t testSample = 0;
-    for (uint32_t i = 0; i < PIPELINE_CHANNEL_BLOCK_SIZE; i++) {
-        float s = 0.5f * sinf(2.f * PI * 1000.f * (float)testSample / PIPELINE_SR_F);
+    /*static uint32_t testSample = 0;
+    for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
+        float s = 0.5f * sinf(2.f * PI * 1000.f * (float)testSample / SR_F);
         pipeline->lineinleft.buf[i] = s;
         pipeline->lineinright.buf[i] = s;
         testSample++;
     }
-    testSample %= PIPELINE_SR_I;
-#endif
+    testSample %= SR_I;
 
-    for (uint32_t i = 0; i < PIPELINE_CHANNEL_BLOCK_SIZE; i++) {
+    for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
         pipeline->lineoutleft.buf[i] = pipeline->lineinleft.buf[i] * 0.5f;
         pipeline->lineoutright.buf[i] = pipeline->lineinright.buf[i] * 0.5f;
         pipeline->hpoutleft.buf[i] = pipeline->lineinleft.buf[i] * 0.5f;
         pipeline->hpoutright.buf[i] = pipeline->lineinright.buf[i] * 0.5f;
+    }*/
 
-        //pipeline->lineoutleft.buf[i] = (block_count % 2) ? 0.5f : -0.5f;
-        //pipeline->lineoutright.buf[i] = (block_count % 2) ? 0.5f : -0.5f;
+    float *buf_in = pipeline->lineinleft.buf;
+    float *buf_out = pipeline->fx_buf_b;
+
+    for (uint32_t i = 0; i < pipeline->fx_count; i++) {
+
+        if (i == pipeline->fx_count-1) {
+            buf_out = pipeline->lineoutleft.buf;
+        }
+
+        fx_process(&pipeline->fxs[i], buf_in, buf_out);
+
+        if (i % 2) {
+            buf_in = pipeline->fx_buf_a;
+            buf_out = pipeline->fx_buf_b;
+        } else {
+            buf_in = pipeline->fx_buf_b;
+            buf_out = pipeline->fx_buf_a;
+        }
     }
 
+    memcpy(pipeline->lineoutright.buf, pipeline->lineoutleft.buf, BLOCK_SIZE);
+    memcpy(pipeline->hpoutleft.buf, pipeline->lineoutleft.buf, BLOCK_SIZE);
+    memcpy(pipeline->hpoutright.buf, pipeline->lineoutleft.buf, BLOCK_SIZE);
     raw_sink_process(&pipeline->lineout);
     raw_sink_process(&pipeline->hpout);
-    block_count++;
 }
