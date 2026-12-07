@@ -8,6 +8,7 @@
 #include "pipeline_defs.h"
 #include "sink.h"
 #include "source.h"
+#include "delay.h"
 
 #define STARTUP_RAMP_MS 100U
 #define STARTUP_RAMP_SAMPLES ((uint32_t)(SR_F * STARTUP_RAMP_MS / 1000.0f))
@@ -26,6 +27,8 @@ typedef struct {
     uint32_t fx_count;
     float fx_buf_a[BLOCK_SIZE];
     float fx_buf_b[BLOCK_SIZE];
+
+    delay_arena_t *delay_arena;
 
 } pipeline_t;
 

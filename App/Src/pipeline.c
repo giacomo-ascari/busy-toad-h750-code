@@ -1,4 +1,5 @@
 #include "pipeline.h"
+#include "delay.h"
 #include "fx.h"
 #include "pipeline_defs.h"
 
@@ -6,8 +7,12 @@
 #include <string.h>
 #include <math.h>
 
+__attribute__((section(".sram"))) delay_arena_t delay_arena;
 
 void pipeline_init(pipeline_t* pipeline, format_t linein_fmt, format_t lineout_fmt, format_t hpout_fmt) {
+
+    pipeline->delay_arena = &delay_arena;
+    delay_arena_init(pipeline->delay_arena);
 
     source_init(&pipeline->lineinleft);
     source_init(&pipeline->lineinright);
@@ -21,10 +26,12 @@ void pipeline_init(pipeline_t* pipeline, format_t linein_fmt, format_t lineout_f
     sink_init(&pipeline->hpoutright);
     raw_sink_init(&pipeline->hpout, hpout_fmt, &pipeline->hpoutleft, &pipeline->hpoutright);
 
-    fx_init(&pipeline->fxs[0], FX_GAIN);
+    fx_init(&pipeline->fxs[0], FX_GAIN, pipeline->delay_arena);
     //param_set(&pipeline->fxs[0].params[0], 2.f);
-    fx_init(&pipeline->fxs[1], FX_NOOP);
-    fx_init(&pipeline->fxs[2], FX_LOWPASS);
+    fx_init(&pipeline->fxs[1], FX_NOOP, pipeline->delay_arena);
+    fx_init(&pipeline->fxs[2], FX_LOWPASS, pipeline->delay_arena);
+    fx_init(&pipeline->fxs[3], FX_MKREVERB, pipeline->delay_arena);
+    param_set(&pipeline->fxs[3].params[0], 0.1f);
     pipeline->fx_count = 2;
 
     return;
@@ -36,21 +43,21 @@ void pipeline_process(pipeline_t* pipeline) {
 
     raw_source_process(&pipeline->linein);
 
-    /*static uint32_t testSample = 0;
-    for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
-        float s = 0.5f * sinf(2.f * PI * 1000.f * (float)testSample / SR_F);
-        pipeline->lineinleft.buf[i] = s;
-        pipeline->lineinright.buf[i] = s;
-        testSample++;
-    }
-    testSample %= SR_I;
+    // static uint32_t testSample = 0;
+    // for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
+    //     float s = 0.5f * sinf(2.f * PI * 1000.f * (float)testSample / SR_F);
+    //     pipeline->lineinleft.buf[i] = s;
+    //     pipeline->lineinright.buf[i] = s;
+    //     testSample++;
+    // }
+    // testSample %= SR_I;
 
-    for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
-        pipeline->lineoutleft.buf[i] = pipeline->lineinleft.buf[i] * 0.5f;
-        pipeline->lineoutright.buf[i] = pipeline->lineinright.buf[i] * 0.5f;
-        pipeline->hpoutleft.buf[i] = pipeline->lineinleft.buf[i] * 0.5f;
-        pipeline->hpoutright.buf[i] = pipeline->lineinright.buf[i] * 0.5f;
-    }*/
+    // for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
+    //     pipeline->lineoutleft.buf[i] = pipeline->lineinleft.buf[i] * 0.5f;
+    //     pipeline->lineoutright.buf[i] = pipeline->lineinright.buf[i] * 0.5f;
+    //     pipeline->hpoutleft.buf[i] = pipeline->lineinleft.buf[i] * 0.5f;
+    //     pipeline->hpoutright.buf[i] = pipeline->lineinright.buf[i] * 0.5f;
+    // }
 
     float *buf_in = pipeline->lineinleft.buf;
     float *buf_out = pipeline->fx_buf_b;

@@ -3,10 +3,12 @@
 #include "pipeline_defs.h"
 
 typedef enum {
-    UNIT_SCALAR = 0,
+    UNIT_PURE = 0,
     UNIT_DECIBEL,
     UNIT_FREQ,
-    UNIT_NOTE
+    UNIT_NOTE,
+    UNIT_DRYWET,
+    UNIT_METERS
 } param_unit_t;
 
 typedef enum {

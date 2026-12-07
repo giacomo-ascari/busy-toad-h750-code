@@ -46,6 +46,7 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     ${CMAKE_SOURCE_DIR}/Drivers/CS4272/Src/cs4272.c
+    ${CMAKE_SOURCE_DIR}/App/Src/delay.c
     ${CMAKE_SOURCE_DIR}/App/Src/pipeline.c
     ${CMAKE_SOURCE_DIR}/App/Src/sink.c
     ${CMAKE_SOURCE_DIR}/App/Src/source.c

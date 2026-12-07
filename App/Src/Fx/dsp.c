@@ -120,3 +120,17 @@ float biquad_process(biquad_t *biquad, float x) {
     biquad->s2 = biquad->b2 * x - biquad->a2 * y;
     return y;
 }
+
+void pan(float val, float *a, float *b, pan_type_t type) {
+    switch (type) {
+        case PAN_LINEAR:
+            *a = val;
+            *b = 1.f - val;
+            break;
+        case PAN_QUADRATIC:
+            *a = sqrtf(val);
+            *b = sqrtf(1.f - val);
+            break;
+        default: break;
+    }
+}

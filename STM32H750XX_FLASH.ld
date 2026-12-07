@@ -230,12 +230,12 @@ SECTIONS
   PROVIDE( __bss_start = __tbss_start );
   PROVIDE( __bss_size = __bss_end - __bss_start );
 
-  /* DMA-accessible buffers: DTCMRAM is not reachable by DMA1/DMA2 on STM32H7, so place these in AXI SRAM instead */
-  .dma_buffer (NOLOAD) :
+  /* Put stuff in bigger/slower sram (for dma or big things)  */
+  .sram (NOLOAD) :
   {
     . = ALIGN(4);
-    *(.dma_buffer)
-    *(.dma_buffer*)
+    *(.sram)
+    *(.sram*)
     . = ALIGN(4);
   } >RAM
 

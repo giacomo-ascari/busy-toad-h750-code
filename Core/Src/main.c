@@ -68,24 +68,13 @@ PCD_HandleTypeDef hpcd_USB_OTG_FS;
 CS4272_HandleTypeDef hcs4272;
 pipeline_t pipeline;
 
-/* DMA1 cannot access DTCMRAM, so this buffer must live in AXI SRAM (see .dma_buffer in the linker script) */
+__attribute__((section(".sram"))) int32_t hpDacData[STEREO_BUFFER_SIZE];
 
-/* TO PUT ON LINE ~233. DMA-accessible buffers: DTCMRAM is not reachable by DMA1/DMA2 on STM32H7, so place these in AXI SRAM instead */
-/*.dma_buffer (NOLOAD) :
-{
-  . = ALIGN(4);
-  *(.dma_buffer)
-  *(.dma_buffer*)
-  . = ALIGN(4);
-} >RAM*/
+__attribute__((section(".sram"))) int32_t codecDacData[STEREO_BUFFER_SIZE];
 
-__attribute__((section(".dma_buffer"))) int32_t hpDacData[STEREO_BUFFER_SIZE];
+__attribute__((section(".sram"))) int32_t codecAdcData[STEREO_BUFFER_SIZE];
 
-__attribute__((section(".dma_buffer"))) int32_t codecDacData[STEREO_BUFFER_SIZE];
-
-__attribute__((section(".dma_buffer"))) int32_t codecAdcData[STEREO_BUFFER_SIZE];
-
-__attribute__((section(".dma_buffer"))) uint16_t expData[8] = {1, 2, 3, 4, 5, 6, 7, 8 };
+__attribute__((section(".sram"))) uint16_t expData[8] = {1, 2, 3, 4, 5, 6, 7, 8 };
 
 
 

@@ -10,6 +10,9 @@
 #define SR_F 48950.0f
 #define SR_I 48950
 #define PI 3.14159265f
+#define PHI 1.61803399f
+#define C_AIR 343.f
+#define HALF_SQRT_TWO 0.707106781f
 #define EXP_R_F 100.0f
 #define EXP_R_I 100
 // estimated latency ???

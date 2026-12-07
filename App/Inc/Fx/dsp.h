@@ -15,3 +15,10 @@ void biquad_peaking(biquad_t *biquad, float fc, float bw, float gain_db);
 void biquad_lowshelv(biquad_t *biquad, float fc, float s, float gain_db);
 void biquad_highshelv(biquad_t *biquad, float fc, float s, float gain_db);
 float biquad_process(biquad_t *biquad, float x);
+
+typedef enum {
+    PAN_LINEAR,
+    PAN_QUADRATIC,
+} pan_type_t;
+
+void pan(float val, float *a, float *b, pan_type_t type);
