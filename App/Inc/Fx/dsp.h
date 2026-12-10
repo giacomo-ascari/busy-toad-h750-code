@@ -9,6 +9,7 @@ typedef struct {
 } biquad_t; 
 
 void biquad_init(biquad_t *biquad);
+void biquad_empty(biquad_t *biquad);
 void biquad_lpf(biquad_t *biquad, float fc, float q);
 void biquad_hpf(biquad_t *biquad, float fc, float q);
 void biquad_peaking(biquad_t *biquad, float fc, float bw, float gain_db);

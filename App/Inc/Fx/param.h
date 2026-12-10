@@ -26,8 +26,10 @@ typedef struct {
     param_filter_t filter;
     char *title;
     char *description;
+    uint8_t initialized;
 } param_t;
 
 void param_init(param_t *param, float def, float min, float max, float macro_step, float micro_step, param_unit_t unit, param_filter_t filter);
+void param_empty(param_t *param);
 float param_get(param_t *param);
 void param_set(param_t *param, float value);

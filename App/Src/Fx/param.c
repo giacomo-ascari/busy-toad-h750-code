@@ -12,9 +12,15 @@ void param_init(param_t *param, float def, float min, float max, float macro_ste
     param->filter = filter;
     param->title = NULL;
     param->description = NULL;
+    param->initialized = TRUE;
+}
+
+void param_empty(param_t *param) {
+    param->initialized = FALSE;
 }
 
 float param_get(param_t *param) {
+    if (!param->initialized) return 1.f;
     if (param->filter == FILTER_NONE) return param->ref_value;
     else if (param->filter == FILTER_LPF) {
         param->value = (param->value + param->ref_value) * 0.5;
@@ -23,5 +29,6 @@ float param_get(param_t *param) {
 }
 
 void param_set(param_t *param, float value) {
+    if (!param->initialized) return;
     param->ref_value = value;
 }

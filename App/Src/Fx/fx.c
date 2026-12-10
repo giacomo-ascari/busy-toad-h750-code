@@ -7,50 +7,58 @@
 fx_definition_t fx_definitions[FX_TYPE_GUARD] = {
     { fx_noop_init, fx_noop_process, fx_noop_deinit, "NOOP", "Wastes time by copying the samples"},
     { fx_gain_init, fx_gain_process, fx_gain_deinit, "GAIN", "Simple gain control"},
-    { fx_lowpass_init, fx_lowpass_process, fx_lowpass_deinit, "LPF", "Low pass filter IIR"},
+    { fx_lowpass_init, fx_lowpass_process, fx_lowpass_deinit, "LPF", "Low pass IIR filter"},
     { fx_mkreverb_init, fx_mkreverb_process, fx_mkreverb_deinit, "MKREV", "M. K. inspired reverb"}
 };
 
 void fx_init(fx_t *fx, fx_type_t type, delay_arena_t *delay_arena) {
+    /* Common */
     fx->type = type;
     fx->name = fx_definitions[type].name;
     fx->description = fx_definitions[type].description;
     fx->delay_arena = delay_arena;
+    fx->initialized = TRUE;
+    /* Empty inits */
+    for (uint32_t i = 0; i < FX_PARAMS_COUNT; i++) param_empty(&fx->params[i]);
+    for (uint32_t i = 0; i < FX_BIQUADS_COUNT; i++) biquad_empty(&fx->biquads[i]);
+    for (uint32_t i = 0; i < FX_DELAYS_COUNT; i++) fx->delays[i] = NULL;
+    /* Defined initializer */
     fx_definitions[fx->type].initializer(fx);
 }
 
+void fx_empty(fx_t *fx) {
+    fx->initialized = FALSE;
+}
+
 void fx_process(fx_t *fx, float *in, float *out) {
-    fx_definitions[fx->type].processor(fx, in, out);
+    if (fx->initialized) fx_definitions[fx->type].processor(fx, in, out);
 }
 
 void fx_deinit(fx_t *fx) {
-    fx_definitions[fx->type].deinitializer(fx);
+    if (fx->initialized) fx_definitions[fx->type].deinitializer(fx);
 }
 
 
 // NOOP FX
 
 void fx_noop_init(fx_t *fx) {
-    //fx->biquads ...;
     //fx->params ...;
-    fx->params_count = 0;
+    //fx->delays ...;
+    //fx->biquads ...;
 }
 
 void fx_noop_process(fx_t *fx, float *in, float *out) {
     for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
         out[i] = in[i];
     }
-    // or
-    // memcpy(out, in, BLOCK_SIZE*sizeof(float));
 }
 
 void fx_noop_deinit(fx_t *fx) { }
 
-// NOOP FX
+// GAIN FX
 
 void fx_gain_init(fx_t *fx) {
     param_init(&fx->params[0], 1.f, 0.f, 2.f, 0.1f, 0.05f, UNIT_PURE, FILTER_NONE);
-    fx->params_count = 1;
 }
 
 void fx_gain_process(fx_t *fx, float *in, float *out) {
@@ -62,13 +70,12 @@ void fx_gain_process(fx_t *fx, float *in, float *out) {
 
 void fx_gain_deinit(fx_t *fx) { }
 
-// NOOP FX
+// LOWPASS FX
 
 void fx_lowpass_init(fx_t *fx) {
     biquad_init(&fx->biquads[0]);
     param_init(&fx->params[0], 500.f, 20.f, 20000.f, 50.f, 1.f, UNIT_FREQ, FILTER_LPF);
     param_init(&fx->params[1], 0.5f, 0.f, 10.f, 1.f, 0.1f, UNIT_PURE, FILTER_LPF);
-    fx->params_count = 2;
 }
 
 void fx_lowpass_process(fx_t *fx, float *in, float *out) {
@@ -80,7 +87,7 @@ void fx_lowpass_process(fx_t *fx, float *in, float *out) {
 
 void fx_lowpass_deinit(fx_t *fx) { }
 
-// NOOP FX
+// MKREVERB FX
 
 void fx_mkreverb_init(fx_t *fx) {
 
@@ -88,11 +95,9 @@ void fx_mkreverb_init(fx_t *fx) {
     param_init(&fx->params[1], 16.f, 2.f, 20.f, 1.f, 0.1f, UNIT_METERS, FILTER_LPF); // room size
     param_init(&fx->params[2], 0.5f, 0.f, 1.f, 0.1f, 0.01f, UNIT_PURE, FILTER_LPF); // decay
     param_init(&fx->params[3], 0.5f, 0.f, 1.f, 0.1f, 0.01f, UNIT_DRYWET, FILTER_LPF); // dry/wet
-    fx->params_count = 3;
 
     biquad_init(&fx->biquads[0]);
     biquad_init(&fx->biquads[1]);
-    
 
     float max_delay0 = 20.f / C_AIR * SR_F + 16.f;
     float max_delay1 = 20.f / C_AIR * SR_F / PHI + 16.f;

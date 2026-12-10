@@ -14,6 +14,16 @@ void biquad_init(biquad_t *biquad) {
     biquad->s2 = 0.f;
 }
 
+void biquad_empty(biquad_t *biquad) {
+    biquad->b0 = 0.f;
+    biquad->b1 = 0.f;
+    biquad->b2 = 0.f;
+    biquad->a1 = 0.f;
+    biquad->a2 = 0.f;
+    biquad->s1 = 0.f;
+    biquad->s2 = 0.f;
+}
+
 static inline uint8_t biquad_guard(float fc, float q_bw_s) {
     return (fc <= 0.f) || (fc >= SR_F / 2.f) || (q_bw_s <= 0.f);
 }

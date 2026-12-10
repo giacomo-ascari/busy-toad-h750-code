@@ -24,7 +24,6 @@ typedef struct {
     raw_stereo_sink_t hpout;
 
     fx_t fxs[FX_MAX_COUNT];
-    uint32_t fx_count;
     float fx_buf_a[BLOCK_SIZE];
     float fx_buf_b[BLOCK_SIZE];
 

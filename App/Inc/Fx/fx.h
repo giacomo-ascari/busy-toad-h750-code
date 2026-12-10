@@ -21,13 +21,13 @@ typedef enum {
 
 typedef struct _fx_t {
     fx_type_t type;
+    param_t params[FX_PARAMS_COUNT];
     biquad_t biquads[FX_BIQUADS_COUNT];
     delay_t *delays[FX_DELAYS_COUNT];
-    delay_arena_t *delay_arena;
-    param_t params[FX_PARAMS_COUNT];
-    uint32_t params_count;
     char *name;
     char *description;
+    delay_arena_t *delay_arena;
+    uint8_t initialized;
 } fx_t;
 
 void fx_noop_init(fx_t *fx);
@@ -47,6 +47,7 @@ void fx_mkreverb_process(fx_t *fx, float *in, float *out);
 void fx_mkreverb_deinit(fx_t *fx);
 
 void fx_init(fx_t *fx, fx_type_t type, delay_arena_t *delay_arena);
+void fx_empty(fx_t *fx);
 void fx_process(fx_t *fx, float *in, float *out);
 void fx_deinit(fx_t *fx);
 

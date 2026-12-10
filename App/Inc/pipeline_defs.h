@@ -17,6 +17,9 @@
 #define EXP_R_I 100
 // estimated latency ???
 
+#define TRUE 1u
+#define FALSE 0u
+
 #define FLOAT_TO_INT16 (32768.0f)
 #define INT16_TO_FLOAT (1.0f / 32768.0f)
 
