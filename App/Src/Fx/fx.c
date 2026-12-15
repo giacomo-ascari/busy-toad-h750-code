@@ -3,12 +3,14 @@
 #include "dsp.h"
 #include "param.h"
 #include "pipeline_defs.h"
+#include <stdint.h>
 
 fx_definition_t fx_definitions[FX_TYPE_GUARD] = {
-    { fx_noop_init, fx_noop_process, fx_noop_deinit, "NOOP", "Wastes time by copying the samples"},
+    { fx_noop_init, fx_noop_process, fx_noop_deinit, "NOOP", "Nothing"},
     { fx_gain_init, fx_gain_process, fx_gain_deinit, "GAIN", "Simple gain control"},
     { fx_lowpass_init, fx_lowpass_process, fx_lowpass_deinit, "LPF", "Low pass IIR filter"},
-    { fx_mkreverb_init, fx_mkreverb_process, fx_mkreverb_deinit, "MKREV", "M. K. inspired reverb"}
+    { fx_mkreverb_init, fx_mkreverb_process, fx_mkreverb_deinit, "MKREV", "M. K. inspired reverb"},
+    { fx_p6eq_init, fx_p6eq_process, fx_p6eq_deinit, "P6EQ", "6 bands parametric equalizer"},
 };
 
 void fx_init(fx_t *fx, fx_type_t type, delay_arena_t *delay_arena) {
@@ -18,16 +20,9 @@ void fx_init(fx_t *fx, fx_type_t type, delay_arena_t *delay_arena) {
     fx->description = fx_definitions[type].description;
     fx->delay_arena = delay_arena;
     fx->initialized = TRUE;
-    /* Empty inits */
-    for (uint32_t i = 0; i < FX_PARAMS_COUNT; i++) param_empty(&fx->params[i]);
-    for (uint32_t i = 0; i < FX_BIQUADS_COUNT; i++) biquad_empty(&fx->biquads[i]);
-    for (uint32_t i = 0; i < FX_DELAYS_COUNT; i++) fx->delays[i] = NULL;
+    for (uint32_t i = 0; i < FX_DELAYS_SIZE; i++) fx->delays[i] = NULL;
     /* Defined initializer */
     fx_definitions[fx->type].initializer(fx);
-}
-
-void fx_empty(fx_t *fx) {
-    fx->initialized = FALSE;
 }
 
 void fx_process(fx_t *fx, float *in, float *out) {
@@ -38,27 +33,31 @@ void fx_deinit(fx_t *fx) {
     if (fx->initialized) fx_definitions[fx->type].deinitializer(fx);
 }
 
+uint32_t fx_count_params(fx_t *fx) {
+    uint32_t value = 0;
+    if (!fx->initialized) return 0;
+    for (uint32_t i = 0; i < FX_PARAMS_SIZE; i++) {
+        if (fx->params[i].initialized) value++;
+    }
+    return value;
+}
+
 
 // NOOP FX
 
-void fx_noop_init(fx_t *fx) {
-    //fx->params ...;
-    //fx->delays ...;
-    //fx->biquads ...;
-}
+void fx_noop_init(fx_t *fx) { }
 
-void fx_noop_process(fx_t *fx, float *in, float *out) {
-    for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
-        out[i] = in[i];
-    }
-}
+void fx_noop_process(fx_t *fx, float *in, float *out) { }
 
 void fx_noop_deinit(fx_t *fx) { }
 
 // GAIN FX
 
+param_definition_t fx_gain_puregain = { 0.1f, 0.01f, 4.f, 0.25f, 1.f, UNIT_PURE, FILTER_LPF, "Gain (pure)", ""};
+//param_definition_t fx_gain_dbgain = { 0.5f, 0.05f, 12.f, -12.f, 0.f, UNIT_DECIBEL, FILTER_LPF, "Gain (dB)", ""};
+
 void fx_gain_init(fx_t *fx) {
-    param_init(&fx->params[0], 1.f, 0.f, 2.f, 0.1f, 0.05f, UNIT_PURE, FILTER_NONE);
+    param_init(&fx->params[0], &fx_gain_puregain);
 }
 
 void fx_gain_process(fx_t *fx, float *in, float *out) {
@@ -72,10 +71,13 @@ void fx_gain_deinit(fx_t *fx) { }
 
 // LOWPASS FX
 
+param_definition_t fx_lowpass_fc = { 20.f, 1.f, 20000.f, 20.f, 440.f, UNIT_FREQ, FILTER_LPF, "Center frequency", ""};
+param_definition_t fx_lowpass_puregain = { 0.1f, 0.01f, 4.f, 0.25f, 1.f, UNIT_PURE, FILTER_LPF, "Gain (pure)", ""};
+
 void fx_lowpass_init(fx_t *fx) {
     biquad_init(&fx->biquads[0]);
-    param_init(&fx->params[0], 500.f, 20.f, 20000.f, 50.f, 1.f, UNIT_FREQ, FILTER_LPF);
-    param_init(&fx->params[1], 0.5f, 0.f, 10.f, 1.f, 0.1f, UNIT_PURE, FILTER_LPF);
+    param_init(&fx->params[0], &fx_lowpass_fc);
+    param_init(&fx->params[1], &fx_lowpass_puregain);
 }
 
 void fx_lowpass_process(fx_t *fx, float *in, float *out) {
@@ -89,12 +91,16 @@ void fx_lowpass_deinit(fx_t *fx) { }
 
 // MKREVERB FX
 
-void fx_mkreverb_init(fx_t *fx) {
+param_definition_t fx_mkreverb_tonecontrol = { 0.1f, 0.01f, 4.f, 0.25f, 1.f, UNIT_PURE, FILTER_LPF, "Gain (pure)", ""};
+param_definition_t fx_mkreverb_roomsize = { 1.f, 0.1f, 20.f, 2.f, 16.f, UNIT_METERS, FILTER_LPF, "Room size", ""};
+param_definition_t fx_mkreverb_puregain = { 0.1f, 0.01f, 4.f, 0.25f, 1.f, UNIT_PURE, FILTER_LPF, "Gain (pure)", ""};
+param_definition_t fx_mkreverb_drywet = { 0.1f, 0.01f, 1.f, 0.f, 0.5f, UNIT_DRYWET, FILTER_LPF, "Dry/wet", ""};
 
-    param_init(&fx->params[0], 0.5f, 0.f, 1.f, 0.1f, .01f, UNIT_DRYWET, FILTER_LPF); // tone control
-    param_init(&fx->params[1], 16.f, 2.f, 20.f, 1.f, 0.1f, UNIT_METERS, FILTER_LPF); // room size
-    param_init(&fx->params[2], 0.5f, 0.f, 1.f, 0.1f, 0.01f, UNIT_PURE, FILTER_LPF); // decay
-    param_init(&fx->params[3], 0.5f, 0.f, 1.f, 0.1f, 0.01f, UNIT_DRYWET, FILTER_LPF); // dry/wet
+void fx_mkreverb_init(fx_t *fx) {
+    param_init(&fx->params[0], &fx_mkreverb_tonecontrol); // tone control
+    param_init(&fx->params[1], &fx_mkreverb_roomsize); // room size
+    param_init(&fx->params[2], &fx_mkreverb_puregain); // decay
+    param_init(&fx->params[3], &fx_mkreverb_drywet); // dry/wet
 
     biquad_init(&fx->biquads[0]);
     biquad_init(&fx->biquads[1]);
@@ -139,4 +145,28 @@ void fx_mkreverb_process(fx_t *fx, float *in, float *out) {
 void fx_mkreverb_deinit(fx_t *fx) { 
     delay_arena_delete_handler(fx->delay_arena, fx->delays[0]);
     delay_arena_delete_handler(fx->delay_arena, fx->delays[1]);
+}
+
+// P6EQ FX
+
+param_definition_t fx_p6eq_fc[6] = {
+    { 20.f, 1.f, 20000.f, 20.f, 100.f, UNIT_FREQ, FILTER_LPF, "EQ Fc 0", ""},
+    { 20.f, 1.f, 20000.f, 20.f, 200.f, UNIT_FREQ, FILTER_LPF, "EQ Fc 1", ""},
+    { 20.f, 1.f, 20000.f, 20.f, 400.f, UNIT_FREQ, FILTER_LPF, "EQ Fc 2", ""},
+    { 20.f, 1.f, 20000.f, 20.f, 800.f, UNIT_FREQ, FILTER_LPF, "EQ Fc 3", ""},
+    { 20.f, 1.f, 20000.f, 20.f, 1600.f, UNIT_FREQ, FILTER_LPF, "EQ Fc 4", ""},
+    { 20.f, 1.f, 20000.f, 20.f, 3200.f, UNIT_FREQ, FILTER_LPF, "EQ Fc 5", ""} };
+
+void fx_p6eq_init(fx_t *fx) {
+    for (uint32_t i = 0; i<6; i++) {
+        param_init(&fx->params[i], &fx_p6eq_fc[i]);
+    }
+}
+
+void fx_p6eq_process(fx_t *fx, float *in, float *out) {
+
+}
+
+void fx_p6eq_deinit(fx_t *fx) {
+
 }

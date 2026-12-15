@@ -26,18 +26,13 @@ void pipeline_init(pipeline_t* pipeline, format_t linein_fmt, format_t lineout_f
     sink_init(&pipeline->hpoutright);
     raw_sink_init(&pipeline->hpout, hpout_fmt, &pipeline->hpoutleft, &pipeline->hpoutright);
 
-    for (uint32_t i = 0; i < FX_MAX_COUNT; i++) fx_empty(&pipeline->fxs[i]);
-
     /* FX for testing purposes */
 
     fx_init(&pipeline->fxs[0], FX_GAIN, pipeline->delay_arena);
-    param_set(&pipeline->fxs[0].params[0], 1.f);
 
-    fx_init(&pipeline->fxs[1], FX_NOOP, pipeline->delay_arena);
+    fx_init(&pipeline->fxs[1], FX_LOWPASS, pipeline->delay_arena);
 
-    fx_init(&pipeline->fxs[2], FX_LOWPASS, pipeline->delay_arena);
-
-    fx_init(&pipeline->fxs[3], FX_MKREVERB, pipeline->delay_arena);
+    fx_init(&pipeline->fxs[2], FX_MKREVERB, pipeline->delay_arena);
 }
 
 void pipeline_process(pipeline_t* pipeline) {
