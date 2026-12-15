@@ -75,8 +75,6 @@ void Error_Handler(void);
 #define XC14_GPIO_Port GPIOC
 #define XC15_Pin GPIO_PIN_15
 #define XC15_GPIO_Port GPIOC
-#define XH0_Pin GPIO_PIN_0
-#define XH0_GPIO_Port GPIOH
 #define XH1_Pin GPIO_PIN_1
 #define XH1_GPIO_Port GPIOH
 #define EXP_0_Pin GPIO_PIN_0

@@ -7,8 +7,8 @@
 #define BLOCK_SIZE 16
 #define STEREO_BLOCK_SIZE (BLOCK_SIZE * 2)
 #define STEREO_BUFFER_SIZE (STEREO_BLOCK_SIZE * 2)
-#define SR_F 48950.0f
-#define SR_I 48950
+#define SR_F 48000.0f
+#define SR_I 48000
 #define PI 3.14159265f
 #define PHI 1.61803399f
 #define C_AIR 343.f
