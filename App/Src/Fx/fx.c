@@ -6,11 +6,12 @@
 #include <stdint.h>
 
 fx_definition_t fx_definitions[FX_TYPE_GUARD] = {
-    { fx_noop_init, fx_noop_process, fx_noop_deinit, "NOOP", "Nothing"},
-    { fx_gain_init, fx_gain_process, fx_gain_deinit, "GAIN", "Simple gain control"},
-    { fx_lowpass_init, fx_lowpass_process, fx_lowpass_deinit, "LPF", "Low pass IIR filter"},
-    { fx_mkreverb_init, fx_mkreverb_process, fx_mkreverb_deinit, "MKREV", "M. K. inspired reverb"},
-    { fx_p6eq_init, fx_p6eq_process, fx_p6eq_deinit, "P6EQ", "6 bands parametric equalizer"},
+    { fx_noop_init, fx_noop_monoprocess, NULL, fx_noop_deinit, 1, 1, "NOOP", "Nothing"},
+    { fx_gain_init, fx_gain_monoprocess, NULL, fx_gain_deinit, 1, 1, "GAIN", "Basic gain control"},
+    { fx_lowpass_init, fx_lowpass_monoprocess, NULL, fx_lowpass_deinit, 1, 1, "LPF", "Low pass IIR filter"},
+    { fx_mkreverb_init, fx_mkreverb_monoprocess, NULL, fx_mkreverb_deinit, 1, 1, "MKREV", "M. K. inspired reverb"},
+    { fx_p6eq_init, fx_p6eq_monoprocess, NULL, fx_p6eq_deinit, 1, 1, "P6EQ", "6-bands parametric equalizer"},
+    { fx_mixer_init, NULL, fx_mixer_quadprocess, fx_mixer_deinit, 4, 1, "MIX", "Additive 4-channel mixer"},
 };
 
 void fx_init(fx_t *fx, fx_type_t type, delay_arena_t *delay_arena) {
@@ -21,23 +22,37 @@ void fx_init(fx_t *fx, fx_type_t type, delay_arena_t *delay_arena) {
     fx->delay_arena = delay_arena;
     fx->initialized = TRUE;
     for (uint32_t i = 0; i < FX_DELAYS_SIZE; i++) fx->delays[i] = NULL;
+    fx->input_channels = fx_definitions[type].input_channels;
+    fx->output_channels = fx_definitions[type].output_channels;
     /* Defined initializer */
     fx_definitions[fx->type].initializer(fx);
 }
 
-void fx_process(fx_t *fx, float *in, float *out) {
-    if (fx->initialized) fx_definitions[fx->type].processor(fx, in, out);
+void fx_process(fx_t *fx, float *in0, float *in1, float *in2, float *in3, float *out0, float *out1, float *out2, float *out3) {
+    if (fx->initialized) {
+        if (fx_definitions[fx->type].monoprocessor) {
+            fx_definitions[fx->type].monoprocessor(fx, in0, out0);
+        } else if (fx_definitions[fx->type].quadprocessor) {
+            fx_definitions[fx->type].quadprocessor(fx, in0, in1, in2, in3, out0, out1, out2, out3);
+        }
+    }
 }
 
 void fx_deinit(fx_t *fx) {
-    if (fx->initialized) fx_definitions[fx->type].deinitializer(fx);
+    if (fx->initialized) {
+        fx_definitions[fx->type].deinitializer(fx);
+    }
 }
 
 uint32_t fx_count_params(fx_t *fx) {
     uint32_t value = 0;
-    if (!fx->initialized) return 0;
+    if (!fx->initialized) {
+        return 0;
+    }
     for (uint32_t i = 0; i < FX_PARAMS_SIZE; i++) {
-        if (fx->params[i].initialized) value++;
+        if (fx->params[i].initialized) {
+            value++;
+        }
     }
     return value;
 }
@@ -47,9 +62,10 @@ uint32_t fx_count_params(fx_t *fx) {
 
 void fx_noop_init(fx_t *fx) { }
 
-void fx_noop_process(fx_t *fx, float *in, float *out) { }
+void fx_noop_monoprocess(fx_t *fx, float *in, float *out) { }
 
 void fx_noop_deinit(fx_t *fx) { }
+
 
 // GAIN FX
 
@@ -60,7 +76,7 @@ void fx_gain_init(fx_t *fx) {
     param_init(&fx->params[0], &fx_gain_puregain);
 }
 
-void fx_gain_process(fx_t *fx, float *in, float *out) {
+void fx_gain_monoprocess(fx_t *fx, float *in, float *out) {
     float gain = param_get(&fx->params[0]);
     for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
         out[i] = in[i] * gain;
@@ -68,6 +84,7 @@ void fx_gain_process(fx_t *fx, float *in, float *out) {
 }
 
 void fx_gain_deinit(fx_t *fx) { }
+
 
 // LOWPASS FX
 
@@ -80,7 +97,7 @@ void fx_lowpass_init(fx_t *fx) {
     param_init(&fx->params[1], &fx_lowpass_puregain);
 }
 
-void fx_lowpass_process(fx_t *fx, float *in, float *out) {
+void fx_lowpass_monoprocess(fx_t *fx, float *in, float *out) {
     biquad_lpf(&fx->biquads[0], param_get(&fx->params[0]), param_get(&fx->params[1]));
     for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
         out[i] = biquad_process(&fx->biquads[0], in[i]);
@@ -88,6 +105,7 @@ void fx_lowpass_process(fx_t *fx, float *in, float *out) {
 }
 
 void fx_lowpass_deinit(fx_t *fx) { }
+
 
 // MKREVERB FX
 
@@ -116,7 +134,7 @@ void fx_mkreverb_init(fx_t *fx) {
     }
 }
 
-void fx_mkreverb_process(fx_t *fx, float *in, float *out) {
+void fx_mkreverb_monoprocess(fx_t *fx, float *in, float *out) {
 
     biquad_lpf(&fx->biquads[0], 700.f, HALF_SQRT_TWO);
     biquad_hpf(&fx->biquads[1], 700.f, HALF_SQRT_TWO);
@@ -147,6 +165,7 @@ void fx_mkreverb_deinit(fx_t *fx) {
     delay_arena_delete_handler(fx->delay_arena, fx->delays[1]);
 }
 
+
 // P6EQ FX
 
 param_definition_t fx_p6eq_fc[6] = {
@@ -158,15 +177,51 @@ param_definition_t fx_p6eq_fc[6] = {
     { 20.f, 1.f, 20000.f, 20.f, 3200.f, UNIT_FREQ, FILTER_LPF, "EQ Fc 5", ""} };
 
 void fx_p6eq_init(fx_t *fx) {
-    for (uint32_t i = 0; i<6; i++) {
+    for (uint32_t i = 0; i < 6; i++) {
         param_init(&fx->params[i], &fx_p6eq_fc[i]);
     }
 }
 
-void fx_p6eq_process(fx_t *fx, float *in, float *out) {
+void fx_p6eq_monoprocess(fx_t *fx, float *in, float *out) {
 
 }
 
 void fx_p6eq_deinit(fx_t *fx) {
+
+}
+
+
+// MIXER FX
+
+param_definition_t fx_mixer_puregain = { 0.1f, 0.01f, 4.f, 0.25f, 1.f, UNIT_PURE, FILTER_LPF, "Gain (pure)", ""};
+//param_definition_t fx_mixer_dbgain = { 0.5f, 0.05f, 12.f, -12.f, 0.f, UNIT_DECIBEL, FILTER_LPF, "Gain (dB)", ""};
+
+void fx_mixer_init(fx_t *fx) {
+    param_init(&fx->params[0], &fx_mixer_puregain);
+    param_init(&fx->params[1], &fx_mixer_puregain);
+    param_init(&fx->params[2], &fx_mixer_puregain);
+    param_init(&fx->params[3], &fx_mixer_puregain);
+}
+
+void fx_mixer_quadprocess(fx_t *fx, float *in0, float *in1, float *in2, float *in3, float *out0, float *out1, float *out2, float *out3) {
+    float gain = param_get(&fx->params[0]);
+    for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
+        out0[i] = in0[i] * gain;
+    }
+    gain = param_get(&fx->params[1]);
+    for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
+        out0[i] += in1[i] * gain;
+    }
+    gain = param_get(&fx->params[2]);
+    for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
+        out0[i] += in2[i] * gain;
+    }
+    gain = param_get(&fx->params[3]);
+    for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
+        out0[i] += in3[i] * gain;
+    }
+}
+
+void fx_mixer_deinit(fx_t *fx) {
 
 }

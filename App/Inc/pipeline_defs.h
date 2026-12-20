@@ -15,7 +15,11 @@
 #define HALF_SQRT_TWO 0.707106781f
 #define EXP_R_F 100.0f
 #define EXP_R_I 100
-// estimated latency ???
+// measured end-to-end latency
+// 1.181 ms @ 16 hw ~0.514 ms
+// 1.849 ms @ 32 hw ~0.516 ms
+// 3.182 ms @ 64 hw ~0.515 ms
+// latency = blocksize * 2 / sr + 0.515
 
 #define TRUE 1u
 #define FALSE 0u
